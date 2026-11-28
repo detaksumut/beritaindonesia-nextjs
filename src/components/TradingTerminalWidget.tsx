@@ -34,6 +34,57 @@ interface MtfItem {
   rsi: number | null;
 }
 
+interface SmcSignalEvent {
+  id: string;
+  time: number;
+  direction: 'BUY' | 'SELL';
+  action: 'ACTIVE' | 'REJECT';
+  stage: 'ENTRY' | 'WATCH';
+  price: number;
+  score: number;
+  reason: string;
+}
+
+interface VirtualTradeRow {
+  id: number;
+  symbol: string;
+  timeframe: string;
+  direction: 'BUY' | 'SELL';
+  entry_price: number;
+  tp_price: number;
+  sl_price: number;
+  tp_pips: number;
+  sl_pips: number;
+  status: 'OPEN' | 'WIN' | 'LOSS';
+  exit_price: number | null;
+  pnl_pips: number | null;
+  pnl_usd: number | null;
+  reason: string;
+  opened_at: string;
+  closed_at: string | null;
+}
+
+interface LedgerData {
+  summary: {
+    totalTrades: number;
+    wins: number;
+    losses: number;
+    openCount: number;
+    winRate: number | null;
+    profitFactor: number | null;
+    netProfitUsd: number;
+    avgWinUsd: number | null;
+    avgLossUsd: number | null;
+    maxDrawdownUsd: number;
+    avgRR: string;
+    tpPips: number;
+    slPips: number;
+    buyStats: { count: number; winRate: number | null; netUsd: number };
+    sellStats: { count: number; winRate: number | null; netUsd: number };
+  };
+  trades: VirtualTradeRow[];
+}
+
 interface ChartPayload {
   ok: boolean;
   symbol: string;
@@ -53,6 +104,12 @@ interface ChartPayload {
   trend: 'BULLISH' | 'BEARISH' | 'SIDEWAYS';
   zones: { resistance: number | null; support: number | null };
   mtf: MtfItem[];
+  smc?: {
+    status: 'BUY' | 'SELL' | 'WAIT';
+    message: string;
+    recentSignals: SmcSignalEvent[];
+  };
+  ledger?: LedgerData | null;
   generatedAt: string;
 }
 
@@ -71,6 +128,8 @@ export default function TradingTerminalWidget({ compact = false }: TradingTermin
   const [data, setData] = useState<ChartPayload | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string>('');
+  const [dirFilter, setDirFilter] = useState<'ALL' | 'BUY' | 'SELL'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'OPEN' | 'WIN' | 'LOSS'>('ALL');
 
   const chartContainerRef = useRef<HTMLDivElement | null>(null);
   const chartInstanceRef = useRef<IChartApi | null>(null);
@@ -417,38 +476,116 @@ export default function TradingTerminalWidget({ compact = false }: TradingTermin
           )}
         </div>
 
-        {/* Right: Technical & Multi-Timeframe Analysis */}
-        <div className="lg:col-span-3 bg-[#08101e] p-3 space-y-3">
+        {/* Right: SMC v2, Sinyal Terakhir & Analisis Multi-Timeframe */}
+        <div className="lg:col-span-3 bg-[#08101e] p-3 space-y-3 max-h-[580px] overflow-y-auto no-scrollbar">
+          {/* Card 1: SMC v2 Status */}
           <div className="bg-[#0b1526] border border-slate-800 rounded-lg p-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Ringkasan ({tf})
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-black text-white">
+                SMC v2 - {symbol}
               </span>
-              {data && (
-                <span className={`text-[10px] font-black px-2 py-0.5 rounded border ${trendBadge(data.trend)}`}>
-                  {data.trend}
-                </span>
-              )}
+              <span
+                className={`text-[10px] font-black px-2 py-0.5 rounded border ${
+                  data?.smc?.status === 'BUY'
+                    ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'
+                    : data?.smc?.status === 'SELL'
+                      ? 'bg-rose-500/20 text-rose-400 border-rose-500/40'
+                      : 'bg-slate-800 text-slate-300 border-slate-700'
+                }`}
+              >
+                {data?.smc?.status || 'WAIT'}
+              </span>
             </div>
-            <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
-              <div className="bg-slate-900/80 rounded p-2 border border-slate-800/80">
-                <div className="text-[10px] text-slate-400">RSI (14)</div>
-                <div className="font-mono font-bold text-white mt-0.5">
-                  {data?.rsi !== null && data?.rsi !== undefined ? data.rsi.toFixed(1) : '—'}
-                </div>
-              </div>
-              <div className="bg-slate-900/80 rounded p-2 border border-slate-800/80">
-                <div className="text-[10px] text-slate-400">Konfirmasi TF</div>
-                <div className="font-mono font-bold text-amber-400 mt-0.5">
-                  {bullishCount >= bearishCount ? `${bullishCount}/5 BULL` : `${bearishCount}/5 BEAR`}
-                </div>
-              </div>
+            <p className="text-[11px] text-slate-400 mt-1.5 leading-snug">
+              {data?.smc?.message || 'Memindai struktur pasar...'}
+            </p>
+            <div className="text-[10px] text-slate-500 mt-1.5 font-mono">
+              Data: {data?.status === 'LIVE' ? 'FRESH' : 'DELAYED'} · TP {data?.ledger?.summary.tpPips ?? 20} pips
             </div>
           </div>
 
+          {/* Card 2: Sinyal Terakhir */}
           <div className="bg-[#0b1526] border border-slate-800 rounded-lg p-3">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
-              Analisis Multi-Timeframe
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <span className="text-xs font-black text-white">
+                Sinyal Terakhir - {symbol}
+              </span>
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300">
+                {tf} · {data?.smc?.recentSignals.length ?? 0} sinyal
+              </span>
+            </div>
+            <div className="space-y-2">
+              {(data?.smc?.recentSignals || []).length === 0 ? (
+                <div className="text-[11px] text-slate-500 py-2 text-center border border-dashed border-slate-800 rounded">
+                  Belum ada sweep SMC terdeteksi pada window ini.
+                </div>
+              ) : (
+                (data?.smc?.recentSignals || []).map((sig) => {
+                  const timeStr = new Date(sig.time * 1000).toLocaleTimeString('id-ID', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    timeZone: 'Asia/Jakarta',
+                  });
+                  return (
+                    <div
+                      key={sig.id}
+                      className={`bg-[#070f1c] border border-slate-800/90 border-l-2 ${
+                        sig.action === 'ACTIVE'
+                          ? sig.direction === 'BUY'
+                            ? 'border-l-emerald-400'
+                            : 'border-l-rose-400'
+                          : 'border-l-amber-400'
+                      } rounded p-2`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                        <div className="flex items-center gap-1">
+                          <span className="text-[10px] font-mono text-slate-400">{timeStr}</span>
+                          <span
+                            className={`text-[9px] font-black px-1.5 py-0.5 rounded ${
+                              sig.direction === 'BUY'
+                                ? 'bg-emerald-500 text-black'
+                                : 'bg-rose-500 text-white'
+                            }`}
+                          >
+                            {sig.direction}
+                          </span>
+                          <span
+                            className={`text-[9px] font-black px-1.5 py-0.5 rounded ${
+                              sig.action === 'ACTIVE'
+                                ? 'bg-emerald-400/20 text-emerald-300 border border-emerald-500/40'
+                                : 'bg-rose-500/80 text-white'
+                            }`}
+                          >
+                            {sig.action}
+                          </span>
+                          <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-400 text-black">
+                            {sig.stage}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1 font-mono text-[11px] font-bold text-white">
+                          <span>{fmt(sig.price)}</span>
+                          <span className="text-amber-400 text-[10px]">{sig.score}</span>
+                        </div>
+                      </div>
+                      <p className="text-[10px] text-slate-400 mt-1.5 leading-snug">
+                        {sig.reason}
+                      </p>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          {/* Card 3: Analisis Multi-Timeframe */}
+          <div className="bg-[#0b1526] border border-slate-800 rounded-lg p-3">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Analisis Multi-Timeframe
+              </span>
+              <span className="text-[10px] font-mono font-bold text-amber-400">
+                {bullishCount >= bearishCount ? `${bullishCount}/5 BULL` : `${bearishCount}/5 BEAR`}
+              </span>
             </div>
             <div className="space-y-1.5">
               {(data?.mtf || []).map((item) => (
@@ -479,6 +616,251 @@ export default function TradingTerminalWidget({ compact = false }: TradingTermin
           </div>
         </div>
       </div>
+
+      {/* Virtual Ledger Performance & Automated SMC Trade Table (Target TP 20 Pips) */}
+      {(() => {
+        const ledger = data?.ledger;
+        const sum = ledger?.summary;
+        const filteredTrades = (ledger?.trades || []).filter((t) => {
+          if (dirFilter !== 'ALL' && t.direction !== dirFilter) return false;
+          if (statusFilter !== 'ALL' && t.status !== statusFilter) return false;
+          return true;
+        });
+
+        const fmtUsd = (val: number | null | undefined) => {
+          if (val === null || val === undefined || !Number.isFinite(val)) return 'N/A';
+          const sign = val < 0 ? '-' : val > 0 ? '+' : '';
+          return `${sign}$${Math.abs(val).toFixed(2)}`;
+        };
+
+        return (
+          <div className="bg-[#070f1c] border-t border-slate-800 p-4 space-y-3">
+            {/* Header */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs sm:text-sm font-black tracking-wide uppercase text-white">
+                  JINI TRADE PERFORMANCE (VIRTUAL LEDGER - Asia/Jakarta)
+                </h3>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Transaksi otomatis tercatat setiap sinyal SMC aktif ·{' '}
+                  <span className="text-amber-400 font-semibold">
+                    Target TP hanya {sum?.tpPips ?? 20} pips · SL {sum?.slPips ?? 13} pips (R:R {sum?.avgRR ?? '1:1.54'})
+                  </span>
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                {(['ALL', 'BUY', 'SELL'] as const).map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setDirFilter(d)}
+                    className={`px-2.5 py-1 rounded border font-bold ${
+                      dirFilter === d
+                        ? 'bg-sky-500/20 border-sky-400 text-sky-300'
+                        : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {d === 'ALL' ? 'Semua' : d}
+                  </button>
+                ))}
+                <span className="text-slate-700">|</span>
+                {(['ALL', 'OPEN', 'WIN', 'LOSS'] as const).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setStatusFilter(st)}
+                    className={`px-2.5 py-1 rounded border font-bold ${
+                      statusFilter === st
+                        ? 'bg-amber-400/20 border-amber-400 text-amber-300'
+                        : 'bg-slate-900 border-slate-700 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {st === 'ALL' ? 'Semua' : st}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* 8 KPI Cards */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
+              <div className="bg-[#0b1526] border border-slate-800 rounded-lg p-2.5">
+                <div className="text-[9px] font-bold uppercase text-slate-400">WIN RATE</div>
+                <div className="text-sm font-black font-mono text-white mt-0.5">
+                  {sum?.winRate !== null && sum?.winRate !== undefined ? `${sum.winRate.toFixed(1)}%` : 'N/A'}
+                </div>
+              </div>
+              <div className="bg-[#0b1526] border border-slate-800 rounded-lg p-2.5">
+                <div className="text-[9px] font-bold uppercase text-slate-400">PROFIT FACTOR</div>
+                <div className="text-sm font-black font-mono text-sky-400 mt-0.5">
+                  {sum?.profitFactor !== null && sum?.profitFactor !== undefined ? sum.profitFactor.toFixed(2) : 'N/A'}
+                </div>
+              </div>
+              <div className="bg-[#0b1526] border border-slate-800 rounded-lg p-2.5">
+                <div className="text-[9px] font-bold uppercase text-slate-400">TOTAL TRADE</div>
+                <div className="text-sm font-black font-mono text-white mt-0.5">
+                  {sum?.totalTrades ?? 0}
+                </div>
+                <div className="text-[9px] text-slate-400 font-mono">
+                  W:{sum?.wins ?? 0} · L:{sum?.losses ?? 0}
+                </div>
+              </div>
+              <div className="bg-[#0b1526] border border-slate-800 rounded-lg p-2.5">
+                <div className="text-[9px] font-bold uppercase text-slate-400">NET PROFIT</div>
+                <div
+                  className={`text-sm font-black font-mono mt-0.5 ${
+                    (sum?.netProfitUsd ?? 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                  }`}
+                >
+                  {sum ? fmtUsd(sum.netProfitUsd) : '$0.00'}
+                </div>
+              </div>
+              <div className="bg-[#0b1526] border border-slate-800 rounded-lg p-2.5">
+                <div className="text-[9px] font-bold uppercase text-slate-400">AVERAGE WIN</div>
+                <div className="text-sm font-black font-mono text-emerald-400 mt-0.5">
+                  {fmtUsd(sum?.avgWinUsd)}
+                </div>
+              </div>
+              <div className="bg-[#0b1526] border border-slate-800 rounded-lg p-2.5">
+                <div className="text-[9px] font-bold uppercase text-slate-400">AVERAGE LOSS</div>
+                <div className="text-sm font-black font-mono text-rose-400 mt-0.5">
+                  {fmtUsd(sum?.avgLossUsd)}
+                </div>
+              </div>
+              <div className="bg-[#0b1526] border border-slate-800 rounded-lg p-2.5">
+                <div className="text-[9px] font-bold uppercase text-slate-400">MAX DRAWDOWN</div>
+                <div className="text-sm font-black font-mono text-amber-400 mt-0.5">
+                  ${(sum?.maxDrawdownUsd ?? 0).toFixed(2)}
+                </div>
+              </div>
+              <div className="bg-[#0b1526] border border-slate-800 rounded-lg p-2.5">
+                <div className="text-[9px] font-bold uppercase text-slate-400">AVG R:R</div>
+                <div className="text-sm font-black font-mono text-purple-400 mt-0.5">
+                  {sum?.avgRR ?? '1:1.54'}
+                </div>
+              </div>
+            </div>
+
+            {/* BUY / SELL + Open Positions Bar */}
+            <div className="bg-[#0b1526] border border-slate-800 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+              <div className="flex flex-wrap items-center gap-4">
+                <span>
+                  <strong className="text-emerald-400">BUY:</strong> {sum?.buyStats.count ?? 0} trade · WR{' '}
+                  {sum?.buyStats.winRate !== null && sum?.buyStats.winRate !== undefined
+                    ? `${sum.buyStats.winRate.toFixed(0)}%`
+                    : 'N/A'}{' '}
+                  · Net {fmtUsd(sum?.buyStats.netUsd ?? 0)}
+                </span>
+                <span>
+                  <strong className="text-rose-400">SELL:</strong> {sum?.sellStats.count ?? 0} trade · WR{' '}
+                  {sum?.sellStats.winRate !== null && sum?.sellStats.winRate !== undefined
+                    ? `${sum.sellStats.winRate.toFixed(0)}%`
+                    : 'N/A'}{' '}
+                  · Net {fmtUsd(sum?.sellStats.netUsd ?? 0)}
+                </span>
+              </div>
+              <span className="text-slate-400">
+                Posisi Terbuka: <strong className="text-amber-400">{sum?.openCount ?? 0}</strong>
+              </span>
+            </div>
+
+            {/* Trade Table */}
+            <div className="overflow-x-auto border border-slate-800 rounded-lg">
+              <table className="w-full text-left text-[11px]">
+                <thead className="bg-[#0b1526] text-slate-400 uppercase font-bold border-b border-slate-800">
+                  <tr>
+                    <th className="px-3 py-2">Waktu (WIB)</th>
+                    <th className="px-3 py-2">Pair / TF</th>
+                    <th className="px-3 py-2">Arah</th>
+                    <th className="px-3 py-2 text-right">Entry</th>
+                    <th className="px-3 py-2 text-right">TP (20 Pips)</th>
+                    <th className="px-3 py-2 text-right">SL (13 Pips)</th>
+                    <th className="px-3 py-2 text-center">Status</th>
+                    <th className="px-3 py-2 text-right">PnL</th>
+                    <th className="px-3 py-2">Alasan SMC</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/70 bg-[#060d18]">
+                  {filteredTrades.length === 0 ? (
+                    <tr>
+                      <td colSpan={9} className="px-3 py-6 text-center text-slate-500">
+                        Belum ada transaksi otomatis tercatat. Transaksi akan otomatis masuk saat sinyal SMC aktif.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredTrades.map((t) => {
+                      const timeWib = new Date(t.opened_at).toLocaleString('id-ID', {
+                        day: '2-digit',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        timeZone: 'Asia/Jakarta',
+                      });
+                      const dec = t.symbol === 'EURUSD' ? 4 : 2;
+                      return (
+                        <tr key={t.id} className="hover:bg-slate-900/50">
+                          <td className="px-3 py-2 font-mono text-slate-300 whitespace-nowrap">{timeWib}</td>
+                          <td className="px-3 py-2 font-bold text-amber-400 whitespace-nowrap">
+                            {t.symbol} · {t.timeframe}
+                          </td>
+                          <td className="px-3 py-2 whitespace-nowrap">
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-black ${
+                                t.direction === 'BUY'
+                                  ? 'bg-emerald-500/20 text-emerald-400'
+                                  : 'bg-rose-500/20 text-rose-400'
+                              }`}
+                            >
+                              {t.direction}
+                            </span>
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono text-white whitespace-nowrap">
+                            {t.entry_price.toFixed(dec)}
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono text-emerald-400 whitespace-nowrap">
+                            {t.tp_price.toFixed(dec)}
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono text-rose-400 whitespace-nowrap">
+                            {t.sl_price.toFixed(dec)}
+                          </td>
+                          <td className="px-3 py-2 text-center whitespace-nowrap">
+                            <span
+                              className={`px-2 py-0.5 rounded text-[10px] font-black ${
+                                t.status === 'WIN'
+                                  ? 'bg-emerald-500 text-black'
+                                  : t.status === 'LOSS'
+                                    ? 'bg-rose-500 text-white'
+                                    : 'bg-amber-400/20 text-amber-300 border border-amber-400/40'
+                              }`}
+                            >
+                              {t.status}
+                            </span>
+                          </td>
+                          <td
+                            className={`px-3 py-2 text-right font-mono font-bold whitespace-nowrap ${
+                              t.pnl_pips === null
+                                ? 'text-slate-500'
+                                : t.pnl_pips >= 0
+                                  ? 'text-emerald-400'
+                                  : 'text-rose-400'
+                            }`}
+                          >
+                            {t.pnl_pips === null
+                              ? 'Running'
+                              : `${t.pnl_pips > 0 ? '+' : ''}${t.pnl_pips} pips (${fmtUsd(t.pnl_usd)})`}
+                          </td>
+                          <td className="px-3 py-2 text-slate-400 max-w-xs truncate" title={t.reason}>
+                            {t.reason}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Bottom Disclaimer */}
       <div className="bg-[#050a12] border-t border-slate-800 px-4 py-2 text-[10px] text-amber-400/85 flex items-center justify-between gap-2">

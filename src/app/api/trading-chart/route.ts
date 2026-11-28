@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { evaluateSmcSignals, syncSmcVirtualLedger } from '@/lib/smcLedger';
 
 export const dynamic = 'force-dynamic';
 
@@ -256,6 +257,14 @@ export async function GET(req: NextRequest) {
     return { tf: k, trend: t, rsi: r !== null ? Number(r.toFixed(1)) : null };
   });
 
+  const smc = evaluateSmcSignals(candles, mtf);
+  let ledger = null;
+  try {
+    ledger = await syncSmcVirtualLedger(sym.id, tf, candles, smc.recentSignals);
+  } catch (err) {
+    console.error('SMC Virtual Ledger sync error:', err);
+  }
+
   const payload = {
     ok: true,
     symbol: sym.id,
@@ -275,6 +284,8 @@ export async function GET(req: NextRequest) {
     trend,
     zones,
     mtf,
+    smc,
+    ledger,
     generatedAt: new Date().toISOString(),
   };
 
