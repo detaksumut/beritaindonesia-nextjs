@@ -54,7 +54,7 @@ export default function Header({ categories, activeSlug }: HeaderProps) {
               className="text-2xl md:text-3xl font-black tracking-tight uppercase leading-none"
               style={{ color: siteConfig.color }}
             >
-              BERITA INDONESIA <span className="text-zinc-800">NEWS</span>
+              BERITA INDONESIA <span style={{ color: '#1a5c2e', opacity: 0.75 }}>NEWS</span>
             </span>
             <span className="text-xs tracking-widest uppercase text-zinc-500 mt-1">
               {siteConfig.tagline}
