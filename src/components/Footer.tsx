@@ -13,12 +13,24 @@ export default function Footer({ categories }: FooterProps) {
     <footer className="bg-zinc-950 text-zinc-300 mt-12 border-t-4" style={{ borderColor: siteConfig.color }}>
       <div className="max-w-7xl mx-auto px-4 py-10 grid grid-cols-1 md:grid-cols-3 gap-8">
         <div>
-          <h3 className="text-xl font-black uppercase tracking-tight text-white">
-            {siteConfig.name}
-          </h3>
-          <p className="text-xs uppercase tracking-widest text-zinc-400 mt-1">
-            {siteConfig.tagline}
-          </p>
+          {/* Logo + nama situs */}
+          <div className="flex items-center gap-3 mb-2">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logoBINews.png"
+              alt="Logo Berita Indonesia News"
+              className="h-12 w-12 object-contain rounded-full shrink-0"
+            />
+            <div className="flex flex-col">
+              <span className="text-lg font-black uppercase tracking-tight leading-none">
+                <span style={{ color: siteConfig.color }}>BERITA INDONESIA</span>{' '}
+                <span className="text-white">NEWS</span>
+              </span>
+              <p className="text-xs uppercase tracking-widest text-zinc-400 mt-0.5">
+                {siteConfig.tagline}
+              </p>
+            </div>
+          </div>
           <p className="text-sm text-zinc-400 mt-3 leading-relaxed">
             {siteConfig.footerNote}
           </p>
