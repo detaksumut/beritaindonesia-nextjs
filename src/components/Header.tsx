@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Search, Menu, ShieldCheck } from 'lucide-react';
 import type { Category } from '@/lib/types';
 import { siteConfig } from '@/lib/site';
+import MarketTickerBar from '@/components/MarketTickerBar';
 
 interface HeaderProps {
   categories: Category[];
@@ -115,6 +116,9 @@ export default function Header({ categories, activeSlug }: HeaderProps) {
           </div>
         </div>
       </nav>
+
+      {/* Live Market Ticker Bar (Black & Gold) */}
+      <MarketTickerBar />
     </header>
   );
 }
