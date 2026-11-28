@@ -1,7 +1,58 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { neon } from '@neondatabase/serverless';
 import { evaluateSmcSignals, syncSmcVirtualLedger } from '@/lib/smcLedger';
 
 export const dynamic = 'force-dynamic';
+
+// ── Neon: read MT5 snapshot ────────────────────────────────────────────────
+const MT5_STALE_THRESHOLD_MS = 15 * 60 * 1000; // 15 minutes
+
+async function fetchMt5Candles(
+  symbol: string,
+  tf: string
+): Promise<{ candles: Candle[]; latestTick: { bid: number; ask: number } | null; receivedAt: string | null } | null> {
+  const dbUrl = process.env.DATABASE_URL;
+  if (!dbUrl) return null;
+  try {
+    const sql = neon(dbUrl);
+    // Check candle freshness first
+    const [tickRow] = await sql`
+      SELECT bid, ask, updated_at
+      FROM mt5_tick_snapshot
+      WHERE symbol = ${symbol}
+      LIMIT 1
+    `;
+    if (!tickRow) return null;
+    const updatedAt = new Date(tickRow.updated_at as string).getTime();
+    if (Date.now() - updatedAt > MT5_STALE_THRESHOLD_MS) return null; // stale
+
+    const rows = await sql`
+      SELECT open, high, low, close, volume, candle_time, is_simulated
+      FROM mt5_ohlc_snapshot
+      WHERE symbol = ${symbol} AND timeframe = ${tf} AND is_simulated = false
+      ORDER BY candle_time ASC
+      LIMIT 500
+    `;
+    if (!rows || rows.length < 10) return null;
+
+    const candles: Candle[] = rows.map((r) => ({
+      time: Math.floor(new Date(r.candle_time as string).getTime() / 1000),
+      open: Number(r.open),
+      high: Number(r.high),
+      low: Number(r.low),
+      close: Number(r.close),
+      volume: Number(r.volume || 0),
+    }));
+
+    return {
+      candles,
+      latestTick: { bid: Number(tickRow.bid), ask: Number(tickRow.ask) },
+      receivedAt: tickRow.updated_at as string,
+    };
+  } catch {
+    return null;
+  }
+}
 
 const YAHOO_HOSTS = [
   'https://query1.finance.yahoo.com/v8/finance/chart',
@@ -218,10 +269,74 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(hit.payload);
   }
 
+  // ── 1. Try MT5 Neon snapshot (PRIMARY) ──────────────────────────────────
+  let dataSource: 'MT5_ULTIMATEAI' | 'YAHOO_FINANCE' = 'YAHOO_FINANCE';
+  let dataStatus: 'LIVE' | 'DELAYED' | 'STALE' = 'DELAYED';
+  let dataReceivedAt: string | null = null;
+
+  const mt5Data = await fetchMt5Candles(sym.id, tf);
+
   const mtfKeys = ['D1', 'H4', 'H1', 'M15', 'M5'] as const;
+  let mainCandles: Candle[];
+  let regularPrice: number | null;
+  let prevClose: number | null;
+
+  if (mt5Data && mt5Data.candles.length >= 10) {
+    // PRIMARY: Use MT5 data from Neon
+    dataSource = 'MT5_ULTIMATEAI';
+    dataStatus = 'LIVE';
+    dataReceivedAt = mt5Data.receivedAt;
+    mainCandles = mt5Data.candles;
+    const lastCandle = mainCandles[mainCandles.length - 1];
+    regularPrice = mt5Data.latestTick
+      ? (mt5Data.latestTick.bid + mt5Data.latestTick.ask) / 2
+      : lastCandle.close;
+    prevClose = mainCandles.length >= 2 ? mainCandles[0].open : null;
+
+    // For MTF from Neon, fetch each TF individually
+    const mtfRaw = await Promise.all(
+      mtfKeys.map((k) => (k === tf ? Promise.resolve(mt5Data) : fetchMt5Candles(sym.id, k)))
+    );
+
+    const mtf = mtfKeys.map((k, idx) => {
+      const res = mtfRaw[idx];
+      if (!res || res.candles.length === 0) return { tf: k, trend: 'SIDEWAYS' as const, rsi: null, source: 'UNAVAILABLE' };
+      const c = res.candles.slice(-120);
+      const e20 = calcEMA(c, 20);
+      const e50 = calcEMA(c, 50);
+      const r = calcRSI(c, 14);
+      const t = analyzeTrend(c, e20, e50, r);
+      return { tf: k, trend: t, rsi: r !== null ? Number(r.toFixed(1)) : null, source: 'MT5_ULTIMATEAI' };
+    });
+
+    const candles = mainCandles.slice(-180);
+    const ema20 = calcEMA(candles, 20);
+    const ema50 = calcEMA(candles, 50);
+    const ema200 = calcEMA(candles, 200);
+    const rsi = calcRSI(candles, 14);
+    const trend = analyzeTrend(candles, ema20, ema50, rsi);
+    const zones = findZones(candles);
+    const latest = regularPrice ?? candles[candles.length - 1].close;
+    const change = prevClose !== null ? latest - prevClose : null;
+    const changePercent = prevClose !== null && prevClose !== 0 && change !== null ? (change / prevClose) * 100 : null;
+    const smc = evaluateSmcSignals(candles, mtf);
+    let ledger = null;
+    try { ledger = await syncSmcVirtualLedger(sym.id, tf, candles, smc.recentSignals); } catch {}
+
+    const payload = {
+      ok: true, symbol: sym.id, label: sym.label, decimals: sym.decimals, unitPrefix: sym.unitPrefix, tf,
+      status: dataStatus, dataSource, dataReceivedAt,
+      latest, change, changePercent, candles, ema20, ema50, ema200,
+      rsi: rsi !== null ? Number(rsi.toFixed(1)) : null, trend, zones, mtf, smc, ledger,
+      generatedAt: new Date().toISOString(),
+    };
+    cache.set(cacheKey, { expiresAt: Date.now() + CACHE_TTL_MS, payload });
+    return NextResponse.json(payload);
+  }
+
+  // ── 2. Fallback: Yahoo Finance ────────────────────────────────────────────
   const mainPromise = fetchCandles(sym.yahooTicker, tf);
   const mtfPromises = mtfKeys.map((k) => (k === tf ? mainPromise : fetchCandles(sym.yahooTicker, k)));
-
   const [mainData, ...mtfResults] = await Promise.all([mainPromise, ...mtfPromises]);
 
   if (!mainData || mainData.candles.length === 0) {
@@ -247,14 +362,14 @@ export async function GET(req: NextRequest) {
   const mtf = mtfKeys.map((k, idx) => {
     const res = mtfResults[idx];
     if (!res || res.candles.length === 0) {
-      return { tf: k, trend: 'SIDEWAYS' as const, rsi: null };
+      return { tf: k, trend: 'SIDEWAYS' as const, rsi: null, source: 'YAHOO_FINANCE' };
     }
     const c = res.candles.slice(-120);
     const e20 = calcEMA(c, 20);
     const e50 = calcEMA(c, 50);
     const r = calcRSI(c, 14);
     const t = analyzeTrend(c, e20, e50, r);
-    return { tf: k, trend: t, rsi: r !== null ? Number(r.toFixed(1)) : null };
+    return { tf: k, trend: t, rsi: r !== null ? Number(r.toFixed(1)) : null, source: 'YAHOO_FINANCE' };
   });
 
   const smc = evaluateSmcSignals(candles, mtf);
@@ -273,6 +388,8 @@ export async function GET(req: NextRequest) {
     unitPrefix: sym.unitPrefix,
     tf,
     status: mainData.status,
+    dataSource: 'YAHOO_FINANCE' as const,
+    dataReceivedAt: null,
     latest,
     change,
     changePercent,

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { neon } from '@neondatabase/serverless';
 
 export const dynamic = 'force-dynamic';
 
@@ -77,6 +78,38 @@ interface QuoteItem {
   changePercent: number | null;
   status: 'LIVE' | 'DELAYED' | 'UNAVAILABLE';
   marketTime: string | null;
+  dataSource?: 'MT5_ULTIMATEAI' | 'YAHOO_FINANCE' | 'FRED';
+}
+
+// ── Neon: check MT5 tick snapshot for supported symbols ───────────────────
+const MT5_SYMBOL_MAP: Record<string, string> = {
+  'GC=F': 'XAUUSD',  // Gold futures → MT5 XAUUSD
+  'CL=F': 'USOIL',   // WTI crude → MT5 USOIL
+  'BTC-USD': 'BTCUSDT',
+  'ETH-USD': 'ETHUSDT',
+  'EURUSD=X': 'EURUSD',
+  'GBPUSD=X': 'GBPUSD',
+};
+const MT5_STALE_THRESHOLD_MS = 15 * 60 * 1000;
+
+async function fetchMt5Tick(tickerYahoo: string): Promise<{ bid: number; ask: number; updatedAt: string } | null> {
+  const dbUrl = process.env.DATABASE_URL;
+  if (!dbUrl) return null;
+  const mt5Symbol = MT5_SYMBOL_MAP[tickerYahoo];
+  if (!mt5Symbol) return null;
+  try {
+    const sql = neon(dbUrl);
+    const [row] = await sql`
+      SELECT bid, ask, updated_at FROM mt5_tick_snapshot
+      WHERE symbol = ${mt5Symbol} LIMIT 1
+    `;
+    if (!row) return null;
+    const age = Date.now() - new Date(row.updated_at as string).getTime();
+    if (age > MT5_STALE_THRESHOLD_MS) return null;
+    return { bid: Number(row.bid), ask: Number(row.ask), updatedAt: row.updated_at as string };
+  } catch {
+    return null;
+  }
 }
 
 const tabCache = new Map<string, { expiresAt: number; payload: { ok: true; tab: string; generatedAt: string; instruments: QuoteItem[] } }>();
@@ -85,6 +118,26 @@ async function fetchYahooQuote(def: InstrumentDef): Promise<QuoteItem> {
   const ticker = def.ticker!;
   const encoded = encodeURIComponent(ticker);
 
+  // ── Try MT5 primary first ──────────────────────────────────────────────
+  const mt5Tick = await fetchMt5Tick(ticker);
+  if (mt5Tick) {
+    const midPrice = (mt5Tick.bid + mt5Tick.ask) / 2;
+    return {
+      id: def.id,
+      symbol: def.symbol,
+      label: def.label,
+      unit: def.unit,
+      changeUnit: def.changeUnit,
+      latest: midPrice,
+      change: null,
+      changePercent: null,
+      status: 'LIVE',
+      marketTime: mt5Tick.updatedAt,
+      dataSource: 'MT5_ULTIMATEAI',
+    };
+  }
+
+  // ── Fallback: Yahoo Finance ────────────────────────────────────────────
   for (const host of YAHOO_CHART_HOSTS) {
     const url = `${host}/${encoded}?interval=1d&range=5d`;
     try {
@@ -150,6 +203,7 @@ async function fetchYahooQuote(def: InstrumentDef): Promise<QuoteItem> {
         changePercent,
         status,
         marketTime: marketTimeMs ? new Date(marketTimeMs).toISOString() : null,
+        dataSource: 'YAHOO_FINANCE' as const,
       };
     } catch {
       // Try next host
@@ -167,6 +221,7 @@ async function fetchYahooQuote(def: InstrumentDef): Promise<QuoteItem> {
     changePercent: null,
     status: 'UNAVAILABLE',
     marketTime: null,
+    dataSource: 'YAHOO_FINANCE' as const,
   };
 }
 

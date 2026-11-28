@@ -181,9 +181,10 @@ async function main() {
     if (!t || t.slug === 'uncategorized') continue;
 
     try {
+      const cleanName = (t.name || '').replace(/&amp;/g, '&');
       const res = await sql`
         INSERT INTO categories (name, slug, description)
-        VALUES (${t.name}, ${t.slug}, ${f[3] || null})
+        VALUES (${cleanName}, ${t.slug}, ${f[3] || null})
         ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name
         RETURNING id
       `;

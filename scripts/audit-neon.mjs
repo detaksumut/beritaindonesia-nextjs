@@ -1,0 +1,10 @@
+import dotenv from 'dotenv';
+import { neon } from '@neondatabase/serverless';
+dotenv.config({ path: '.env.local' });
+const sql = neon(process.env.DATABASE_URL);
+const tables = await sql`SELECT table_name FROM information_schema.tables WHERE table_schema='public' ORDER BY table_name`;
+console.log('=== NEON TABLES ===');
+for (const r of tables) console.log(r.table_name);
+const cols = await sql`SELECT table_name,column_name,data_type FROM information_schema.columns WHERE table_schema='public' ORDER BY table_name,ordinal_position`;
+console.log('\n=== COLUMNS ===');
+for (const r of cols) console.log(r.table_name + ' | ' + r.column_name + ' | ' + r.data_type);

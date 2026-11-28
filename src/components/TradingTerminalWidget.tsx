@@ -93,6 +93,8 @@ interface ChartPayload {
   unitPrefix: string;
   tf: string;
   status: 'LIVE' | 'DELAYED';
+  dataSource?: 'MT5_ULTIMATEAI' | 'YAHOO_FINANCE';
+  dataReceivedAt?: string | null;
   latest: number;
   change: number | null;
   changePercent: number | null;
@@ -868,7 +870,9 @@ export default function TradingTerminalWidget({ compact = false }: TradingTermin
           BUKAN SARAN KEUANGAN — Data &amp; grafik pasar ditampilkan hanya untuk tujuan informasi dan edukasi.
         </span>
         <span className="hidden sm:inline font-mono text-slate-500">
-          Sumber: Yahoo Finance Public Feed
+          {data?.dataSource === 'MT5_ULTIMATEAI'
+            ? `Sumber: UltimateAI MT5 · ${data.dataReceivedAt ? new Date(data.dataReceivedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : 'Live'}`
+            : 'Sumber: Yahoo Finance Public Feed (Fallback)'}
         </span>
       </div>
     </section>

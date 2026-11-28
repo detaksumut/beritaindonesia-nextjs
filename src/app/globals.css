@@ -8,6 +8,7 @@
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
+
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -19,9 +20,11 @@
   line-height: 1.8;
   color: #1f2937;
 }
+
 .article-content p {
   margin-bottom: 1.25rem;
 }
+
 .article-content h2,
 .article-content h3,
 .article-content h4 {
@@ -31,8 +34,15 @@
   margin-bottom: 0.75rem;
   line-height: 1.3;
 }
-.article-content h2 { font-size: 1.5rem; }
-.article-content h3 { font-size: 1.25rem; }
+
+.article-content h2 {
+  font-size: 1.5rem;
+}
+
+.article-content h3 {
+  font-size: 1.25rem;
+}
+
 .article-content img {
   max-width: 100%;
   height: auto;
@@ -40,6 +50,7 @@
   margin: 1.5rem auto;
   display: block;
 }
+
 .article-content blockquote {
   border-left: 4px solid #c0392b;
   padding-left: 1rem;
@@ -47,13 +58,21 @@
   font-style: italic;
   color: #4b5563;
 }
+
 .article-content ul,
 .article-content ol {
   margin: 1rem 0 1.25rem 1.5rem;
 }
-.article-content ul { list-style-type: disc; }
-.article-content ol { list-style-type: decimal; }
+
+.article-content ul {
+  list-style-type: disc;
+}
+
+.article-content ol {
+  list-style-type: decimal;
+}
+
 .article-content a {
-  color: #c0392b;
+  color: #2bc04b;
   text-decoration: underline;
 }
