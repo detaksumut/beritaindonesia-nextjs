@@ -3,6 +3,7 @@ import Footer from '@/components/Footer';
 import BreakingNewsTicker from '@/components/BreakingNewsTicker';
 import ArticleCard from '@/components/ArticleCard';
 import Sidebar from '@/components/Sidebar';
+import TradingTerminalWidget from '@/components/TradingTerminalWidget';
 import { getCategories, getLatestPosts, getPopularPosts } from '@/lib/queries';
 import { siteConfig } from '@/lib/site';
 
@@ -53,6 +54,9 @@ export default async function HomePage() {
                 ))}
               </div>
             </section>
+
+            {/* Platform Trader Live (Grafik & Analisis Pasar) */}
+            <TradingTerminalWidget compact />
 
             {/* Main Content + Sidebar */}
             <section className="grid grid-cols-1 lg:grid-cols-12 gap-8">
