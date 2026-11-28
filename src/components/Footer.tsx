@@ -78,7 +78,28 @@ export default function Footer({ categories }: FooterProps) {
       </div>
 
       <div className="border-t border-zinc-800 bg-black/40">
-        <div className="max-w-7xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between text-xs text-zinc-500 gap-2">
+        {/* Menu bawah footer */}
+        <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-zinc-400 border-b border-zinc-800">
+          {[
+            { label: 'Tentang Kami', href: '/tentang-kami' },
+            { label: 'Redaksi', href: '/redaksi' },
+            { label: 'Pedoman Media Siber', href: '/pedoman-media-siber' },
+            { label: 'Privacy Policy', href: '/privacy-policy' },
+            { label: 'Disclaimer', href: '/disclaimer' },
+            { label: 'Iklan', href: '/iklan' },
+            { label: 'Kontak', href: '/kontak' },
+          ].map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="hover:text-white transition-colors whitespace-nowrap"
+            >
+              {item.label}
+            </Link>
+          ))}
+        </div>
+        {/* Copyright */}
+        <div className="max-w-7xl mx-auto px-4 py-3 flex flex-col sm:flex-row items-center justify-between text-xs text-zinc-500 gap-2">
           <span>
             &copy; {year} {siteConfig.name}. Seluruh hak cipta dilindungi.
           </span>
