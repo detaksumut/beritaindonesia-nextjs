@@ -41,26 +41,25 @@ export default function Header({ categories, activeSlug }: HeaderProps) {
       {/* Masthead */}
       <div className="max-w-7xl mx-auto px-4 py-5 flex flex-col md:flex-row items-center justify-between gap-4">
         <Link href="/" className="flex items-center gap-3 group">
-          {siteConfig.logo ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={siteConfig.logo}
-              alt={siteConfig.name}
-              className="h-12 w-auto object-contain"
-            />
-          ) : (
-            <div className="flex flex-col">
-              <span
-                className="text-3xl md:text-4xl font-black tracking-tight uppercase leading-none"
-                style={{ color: siteConfig.color }}
-              >
-                {siteConfig.name}
-              </span>
-              <span className="text-xs tracking-widest uppercase text-zinc-500 mt-1">
-                {siteConfig.tagline}
-              </span>
-            </div>
-          )}
+          {/* Logo bulat */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/logoBINews.png"
+            alt="Logo Berita Indonesia News"
+            className="h-14 w-14 object-contain rounded-full shrink-0"
+          />
+          {/* Teks nama situs */}
+          <div className="flex flex-col">
+            <span
+              className="text-2xl md:text-3xl font-black tracking-tight uppercase leading-none"
+              style={{ color: siteConfig.color }}
+            >
+              BERITA INDONESIA <span className="text-zinc-800">NEWS</span>
+            </span>
+            <span className="text-xs tracking-widest uppercase text-zinc-500 mt-1">
+              {siteConfig.tagline}
+            </span>
+          </div>
         </Link>
 
         {/* Search Form */}
